@@ -1,7 +1,5 @@
 # Pricetag
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/indium114/pricetag)
-
 **Pricetag** is a CLI-based file tagging tool written in Go!
 
 ## Usage
