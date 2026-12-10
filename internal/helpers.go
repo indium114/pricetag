@@ -2,13 +2,15 @@ package internal
 
 import (
 	"encoding/json"
-	"github.com/fatih/color"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/fatih/color"
 )
 
 const dbFilename = ".pricetagdb.json"
+const iconFilename = ".pricetagicons.json"
 
 type TagColor string
 
@@ -43,6 +45,15 @@ type PricetagDB struct {
 	Tags  map[string]TagColor     `json:"tags"`
 	Icons map[string]FiletypeIcon `json:"icons"`
 	Paths map[string][]string     `json:"paths"`
+}
+
+type PricetagDBFile struct {
+	Tags  map[string]TagColor `json:"tags"`
+	Paths map[string][]string `json:"paths"`
+}
+
+type IconDBFile struct {
+	Icons map[string]FiletypeIcon `json:"icons"`
 }
 
 var ValidColors = []string{
@@ -92,18 +103,23 @@ func NewDB() *PricetagDB {
 }
 
 // Check whether or not the database being used is ./.pricetagdb.json or ~/.pricetagdb.json
-func ResolveDBPath() (string, error) {
+func ResolveDBPath() (string, string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+
 	// Check current directory
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	localPath := filepath.Join(cwd, dbFilename)
 
 	if _, err := os.Stat(localPath); err == nil {
 		// Local DB exists, use it
-		return localPath, nil
+		return localPath, filepath.Join(home, iconFilename), nil
 	}
 
 	// Check for a pricetag db in the parent directories
@@ -111,41 +127,49 @@ func ResolveDBPath() (string, error) {
 	for path != "/" {
 		dbPath := filepath.Join(path, dbFilename)
 		if _, err := os.Stat(dbPath); err == nil {
-			return dbPath, nil
+			return dbPath, filepath.Join(home, iconFilename), nil
 		}
 		path = filepath.Dir(path)
 	}
 
 	// Fallback to home directory
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(home, dbFilename), nil
+	return filepath.Join(home, dbFilename), filepath.Join(home, iconFilename), nil
 }
 
 // Load the database
 func LoadDB() (*PricetagDB, string, error) {
-	path, err := ResolveDBPath()
+	dbFilePath, iconFilePath, err := ResolveDBPath()
 	if err != nil {
 		return nil, "", err
 	}
 
 	// If DB doesn't exist at resolved path, return empty DB
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return NewDB(), path, nil
+	if _, err := os.Stat(dbFilePath); os.IsNotExist(err) {
+		return NewDB(), dbFilePath, nil
 	}
 
-	data, err := os.ReadFile(path)
+	dbFileData, err := os.ReadFile(dbFilePath)
+	if err != nil {
+		return nil, "", err
+	}
+	iconFileData, err := os.ReadFile(iconFilePath)
 	if err != nil {
 		return nil, "", err
 	}
 
 	var db PricetagDB
-	if err := json.Unmarshal(data, &db); err != nil {
+	var dbFile PricetagDBFile
+	var iconFile IconDBFile
+	if err := json.Unmarshal(dbFileData, &dbFile); err != nil {
 		return nil, "", err
 	}
+	if err := json.Unmarshal(iconFileData, &iconFile); err != nil {
+		return nil, "", err
+	}
+
+	db.Tags = dbFile.Tags
+	db.Paths = dbFile.Paths
+	db.Icons = iconFile.Icons
 
 	if db.Tags == nil {
 		db.Tags = make(map[string]TagColor)
@@ -157,17 +181,38 @@ func LoadDB() (*PricetagDB, string, error) {
 		db.Paths = make(map[string][]string)
 	}
 
-	return &db, path, nil
+	return &db, dbFilePath, nil
 }
 
 // Save the database
 func SaveDB(db *PricetagDB, path string) error {
-	data, err := json.MarshalIndent(db, "", "   ")
+	var pricetagDB PricetagDBFile
+	var iconDB IconDBFile
+	pricetagDB.Tags = db.Tags
+	pricetagDB.Paths = db.Paths
+	iconDB.Icons = db.Icons
+
+	pricetagData, err := json.MarshalIndent(pricetagDB, "", "  ")
 	if err != nil {
 		return err
 	}
+	if err := os.WriteFile(path, pricetagData, 0644); err != nil {
+		return err
+	}
 
-	return os.WriteFile(path, data, 0644)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	iconData, err := json.MarshalIndent(iconDB, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(home, iconFilename), iconData, 0644); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 // Print a string in color
