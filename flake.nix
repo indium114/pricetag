@@ -31,7 +31,7 @@
 
         packages.pricetag = pkgs.buildGoModule {
           pname = "pricetag";
-          version = "2026.12.10-a";
+          version = "2026.12.19-a";
 
           src = self;
 
