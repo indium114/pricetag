@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/fatih/color"
+	"github.com/indium114/slag"
 )
 
 const dbFilename = ".pricetagdb.json"
@@ -208,7 +209,19 @@ func SaveDB(db *PricetagDB, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(home, iconFilename), iconData, 0644); err != nil {
+
+	iconFilePath := filepath.Join(home, iconFilename)
+
+	// check if ~/.pricetagicons.json is writable
+	// if not; skip writing since it is probably managed with home-manager or something similar
+	f, err := os.OpenFile(iconFilePath, os.O_WRONLY, 0)
+	if err != nil {
+		slag.Hint("skipping writing %s since it is read-only and likely managed by an external program like home-manager", iconFilePath)
+		return nil
+	}
+	f.Close()
+
+	if err := os.WriteFile(iconFilePath, iconData, 0644); err != nil {
 		return err
 	}
 
